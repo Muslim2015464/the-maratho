@@ -1,0 +1,1761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>42.195 — The Marathon</title>
+  <style>
+    /* =========================================
+       RESET & BASE LAYOUT
+    ========================================= */
+    :root {
+      --bg-dark: #0f172a;
+      --panel-bg: rgba(15, 23, 42, 0.78);
+      --panel-border: rgba(255, 255, 255, 0.14);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent-gold: #f59e0b;
+      --accent-cyan: #38bdf8;
+      --accent-green: #22c55e;
+      --accent-red: #ef4444;
+      --accent-pink: #ec4899;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-dark);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: var(--text-main);
+    }
+
+    /* Full-viewport flex container */
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* Responsive Game Canvas */
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* =========================================
+       HUD (TOP OVERLAY)
+    ========================================= */
+    .hud-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: 12px 16px;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 10;
+    }
+
+    .hud-top-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: stretch;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .hud-card {
+      background: var(--panel-bg);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+    }
+
+    .stat-group {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.15;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .stat-value {
+      font-size: 15px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+    }
+
+    .stat-value.pace-easy { color: #94a3b8; }
+    .stat-value.pace-steady { color: #38bdf8; }
+    .stat-value.pace-fast { color: #facc15; }
+    .stat-value.pace-allout { color: #fb7185; }
+    .stat-value.pace-walk { color: #ef4444; }
+
+    /* Distance Progress Bar */
+    .progress-wrap {
+      width: 100%;
+      background: var(--panel-bg);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--panel-border);
+      border-radius: 999px;
+      padding: 5px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+    }
+
+    .progress-track {
+      position: relative;
+      flex: 1;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #22c55e, #f59e0b);
+      border-radius: 999px;
+      transition: width 0.08s linear;
+    }
+
+    .progress-ticks {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .progress-tick {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: rgba(255, 255, 255, 0.45);
+    }
+
+    /* Gauges Row (Stamina & Hydration) */
+    .gauges-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .gauge-box {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 100px;
+    }
+
+    .gauge-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .gauge-bar {
+      height: 9px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .gauge-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      transition: width 0.08s linear, background-color 0.2s ease;
+    }
+
+    #staminaFill {
+      background: linear-gradient(90deg, #f59e0b, #22c55e);
+    }
+
+    #hydrationFill {
+      background: linear-gradient(90deg, #0284c7, #38bdf8);
+    }
+
+    /* Mute Button */
+    .icon-btn {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      color: var(--text-main);
+      border-radius: 10px;
+      width: 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.1s ease, background 0.15s ease;
+      font-size: 18px;
+    }
+
+    .icon-btn:hover {
+      background: rgba(30, 41, 59, 0.92);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.92);
+    }
+
+    /* Checkpoint Toast Banner */
+    #checkpointBanner {
+      position: absolute;
+      top: 112px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(30, 41, 59, 0.92));
+      border: 2px solid var(--accent-gold);
+      color: #fff;
+      padding: 8px 20px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      z-index: 15;
+      white-space: nowrap;
+    }
+
+    #checkpointBanner.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* =========================================
+       MOBILE / ON-SCREEN CONTROLS
+    ========================================= */
+    .controls-bar {
+      position: absolute;
+      bottom: 16px;
+      left: 0;
+      width: 100%;
+      padding: 0 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+      z-index: 12;
+    }
+
+    .ctrl-group {
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .ctrl-btn {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(8px);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      color: #fff;
+      border-radius: 16px;
+      padding: 12px 18px;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      min-width: 78px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      transition: transform 0.08s ease, background 0.1s ease, border-color 0.1s ease;
+      touch-action: manipulation;
+    }
+
+    .ctrl-btn span.key-hint {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .ctrl-btn.active,
+    .ctrl-btn:active {
+      transform: scale(0.93);
+      background: rgba(56, 189, 248, 0.35);
+      border-color: var(--accent-cyan);
+    }
+
+    .ctrl-btn.btn-sprint.active,
+    .ctrl-btn.btn-sprint:active {
+      background: rgba(245, 158, 11, 0.38);
+      border-color: var(--accent-gold);
+    }
+
+    .ctrl-btn.btn-jump {
+      min-width: 96px;
+      padding: 14px 20px;
+      border-color: rgba(34, 197, 94, 0.55);
+    }
+
+    .ctrl-btn.btn-jump.active,
+    .ctrl-btn.btn-jump:active {
+      background: rgba(34, 197, 94, 0.4);
+      border-color: var(--accent-green);
+    }
+
+    /* =========================================
+       OVERLAY SCREENS (TITLE & RESULTS)
+    ========================================= */
+    .overlay-screen {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.68);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 30;
+      transition: opacity 0.3s ease;
+    }
+
+    .overlay-screen.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .modal-card {
+      background: linear-gradient(160deg, rgba(30, 41, 59, 0.96), rgba(15, 23, 42, 0.98));
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 24px;
+      padding: 32px 28px;
+      max-width: 460px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .badge-pill {
+      display: inline-block;
+      background: rgba(245, 158, 11, 0.18);
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      color: #fbbf24;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .modal-title {
+      font-size: clamp(28px, 6vw, 40px);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1.05;
+      background: linear-gradient(135deg, #ffffff 30%, #38bdf8 70%, #f59e0b 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 8px;
+    }
+
+    .modal-subtitle {
+      color: var(--text-muted);
+      font-size: 14px;
+      line-height: 1.5;
+      margin-bottom: 22px;
+    }
+
+    .controls-hint {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-bottom: 24px;
+    }
+
+    .primary-btn {
+      width: 100%;
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      color: #fff;
+      border: none;
+      border-radius: 14px;
+      padding: 15px 24px;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(234, 88, 12, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform 0.12s ease, box-shadow 0.15s ease;
+    }
+
+    .primary-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 30px rgba(234, 88, 12, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    }
+
+    .primary-btn:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    /* Results Grid */
+    .medal-badge {
+      font-size: 52px;
+      margin-bottom: 6px;
+      filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.4));
+    }
+
+    .medal-label {
+      font-size: 13px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      margin-bottom: 18px;
+    }
+
+    .results-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+
+    .result-item {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 12px;
+      padding: 12px;
+    }
+
+    .result-item .r-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .result-item .r-value {
+      font-size: 20px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+    }
+
+    /* Responsive Tweaks for small phones */
+    @media (max-width: 640px) {
+      .hud-layer {
+        padding: 8px 10px;
+        gap: 6px;
+      }
+      .hud-card {
+        padding: 6px 10px;
+        gap: 8px;
+      }
+      .stat-value {
+        font-size: 13px;
+      }
+      .gauge-box {
+        min-width: 74px;
+      }
+      .controls-bar {
+        bottom: 10px;
+        padding: 0 10px;
+      }
+      .ctrl-btn {
+        padding: 10px 14px;
+        min-width: 66px;
+        font-size: 12px;
+      }
+      .ctrl-btn.btn-jump {
+        min-width: 82px;
+        padding: 12px 14px;
+      }
+      .ctrl-btn span.key-hint {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- Main 2D Game Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Live HUD -->
+    <div class="hud-layer" id="hudLayer">
+      <div class="hud-top-row">
+        <!-- Race Stats -->
+        <div class="hud-card">
+          <div class="stat-group">
+            <span class="stat-label">Time</span>
+            <span class="stat-value" id="hudTime">00:00:00</span>
+          </div>
+          <div class="stat-group">
+            <span class="stat-label">Pace</span>
+            <span class="stat-value pace-steady" id="hudPace">4:30 /km</span>
+          </div>
+          <div class="stat-group">
+            <span class="stat-label">Rank</span>
+            <span class="stat-value" id="hudRank">28/50</span>
+          </div>
+        </div>
+
+        <!-- Stamina, Hydration & Mute -->
+        <div style="display:flex; align-items:center; gap:8px;">
+          <div class="hud-card gauges-row">
+            <div class="gauge-box">
+              <div class="gauge-header">
+                <span>Stamina</span>
+                <span id="staminaPct">100%</span>
+              </div>
+              <div class="gauge-bar">
+                <div class="gauge-fill" id="staminaFill"></div>
+              </div>
+            </div>
+            <div class="gauge-box">
+              <div class="gauge-header">
+                <span>Hydration</span>
+                <span id="hydrationPct">100%</span>
+              </div>
+              <div class="gauge-bar">
+                <div class="gauge-fill" id="hydrationFill"></div>
+              </div>
+            </div>
+          </div>
+
+          <button class="icon-btn" id="muteBtn" title="Toggle Sound (M)" aria-label="Toggle Sound">
+            🔊
+          </button>
+        </div>
+      </div>
+
+      <!-- Distance Progress Bar -->
+      <div class="progress-wrap">
+        <span class="stat-label" style="color:#fff; min-width:58px;" id="hudDist">0.00 km</span>
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill"></div>
+          <div class="progress-ticks">
+            <!-- Key checkpoint ticks: 21.1km (50%), 30km (71%), 35km (83%), 40km (95%) -->
+            <div class="progress-tick" style="left:50%;" title="Half Marathon 21.1 km"></div>
+            <div class="progress-tick" style="left:71.1%;" title="Heartbreak Hill 30 km"></div>
+            <div class="progress-tick" style="left:82.9%;" title="The Wall 35 km"></div>
+            <div class="progress-tick" style="left:94.8%;" title="Final Sprint 40 km"></div>
+          </div>
+        </div>
+        <span class="stat-label">42.195 km</span>
+      </div>
+    </div>
+
+    <!-- Checkpoint Toast -->
+    <div id="checkpointBanner">HALF MARATHON — 21.1 KM</div>
+
+    <!-- On-screen Mobile / Touch Controls -->
+    <div class="controls-bar" id="controlsBar">
+      <div class="ctrl-group">
+        <button class="ctrl-btn" id="btnEase" aria-label="Ease Pace">
+          Ease
+          <span class="key-hint">← / S</span>
+        </button>
+        <button class="ctrl-btn btn-sprint" id="btnSprint" aria-label="Sprint">
+          Sprint
+          <span class="key-hint">→ / Shift</span>
+        </button>
+      </div>
+      <div class="ctrl-group">
+        <button class="ctrl-btn btn-jump" id="btnJump" aria-label="Jump">
+          Jump
+          <span class="key-hint">Space / ↑</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Title Overlay -->
+    <div class="overlay-screen" id="titleScreen">
+      <div class="modal-card">
+        <div class="badge-pill">Road Race Edition</div>
+        <h1 class="modal-title">42.195<br>The Marathon</h1>
+        <p class="modal-subtitle">
+          Run from dawn through the city, conquer Heartbreak Hill, survive The Wall, and break the tape at the stadium finish!
+        </p>
+        <div class="controls-hint">
+          <strong>Jump:</strong> Space / ↑ / W &nbsp;•&nbsp;
+          <strong>Sprint:</strong> → / Shift &nbsp;•&nbsp;
+          <strong>Ease:</strong> ← / ↓ / S
+        </div>
+        <button class="primary-btn" id="startBtn">Start Race</button>
+      </div>
+    </div>
+
+    <!-- Finish / Results Overlay -->
+    <div class="overlay-screen hidden" id="resultsScreen">
+      <div class="modal-card">
+        <div class="medal-badge" id="resultMedal">🥇</div>
+        <div class="medal-label" id="resultTier" style="color:#fbbf24;">Gold Medalist</div>
+        <h2 class="modal-title" style="font-size:32px; margin-bottom:16px;">Finish! 42.195 km</h2>
+        <div class="results-grid">
+          <div class="result-item">
+            <div class="r-label">Official Time</div>
+            <div class="r-value" id="resTime">02:45:12</div>
+          </div>
+          <div class="result-item">
+            <div class="r-label">Final Rank</div>
+            <div class="r-value" id="resRank">3 / 50</div>
+          </div>
+          <div class="result-item">
+            <div class="r-label">Avg Pace</div>
+            <div class="r-value" id="resPace">3:55 /km</div>
+          </div>
+          <div class="result-item">
+            <div class="r-label">Personal Best</div>
+            <div class="r-value" id="resPB">02:45:12</div>
+          </div>
+        </div>
+        <button class="primary-btn" id="restartBtn">Run Again</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* =========================================
+         1. CONSTANTS & CONFIGURATION
+      ========================================= */
+      const TOTAL_DISTANCE_KM = 42.195;
+      const TOTAL_RUNNERS = 50;
+      const PB_STORAGE_KEY = "marathon_42195_pb_seconds";
+
+      // Checkpoints with special labels
+      const CHECKPOINTS = [
+        { km: 5, label: "5 KM — Settling In" },
+        { km: 10, label: "10 KM — Find Your Rhythm" },
+        { km: 15, label: "15 KM — Downtown Stretch" },
+        { km: 20, label: "20 KM — Almost Halfway" },
+        { km: 21.1, label: "HALF MARATHON — 21.1 KM!" },
+        { km: 25, label: "25 KM — Parkland Loop" },
+        { km: 30, label: "HEARTBREAK HILL — 30 KM" },
+        { km: 35, label: "THE WALL — 35 KM" },
+        { km: 40, label: "FINAL SPRINT — 40 KM!" }
+      ];
+
+      // Runner jersey colors for rivals
+      const RIVAL_COLORS = [
+        "#ef4444", "#3b82f6", "#10b981", "#8b5cf6", "#f97316",
+        "#ec4899", "#14b8a6", "#eab308", "#6366f1", "#f43f5e"
+      ];
+
+      /* =========================================
+         2. AUDIO ENGINE (Web Audio API)
+      ========================================= */
+      const AudioEngine = {
+        ctx: null,
+        muted: false,
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+        },
+        toggleMute() {
+          this.muted = !this.muted;
+          return this.muted;
+        },
+        playTone(freq, type, duration, vol = 0.08, slideTo = null) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo !== null) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + duration);
+          }
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        },
+        footstep() {
+          this.playTone(95 + Math.random() * 25, "triangle", 0.045, 0.035, 55);
+        },
+        jump() {
+          this.playTone(220, "sine", 0.16, 0.09, 480);
+        },
+        water() {
+          this.playTone(480, "sine", 0.11, 0.08, 720);
+          setTimeout(() => this.playTone(620, "sine", 0.1, 0.07, 900), 65);
+        },
+        gel() {
+          this.playTone(523.25, "triangle", 0.12, 0.09, 659.25);
+          setTimeout(() => this.playTone(783.99, "triangle", 0.16, 0.09, 1046.5), 75);
+        },
+        hit() {
+          this.playTone(130, "sawtooth", 0.18, 0.11, 48);
+        },
+        cheer() {
+          this.playTone(523.25, "sine", 0.12, 0.07);
+          setTimeout(() => this.playTone(659.25, "sine", 0.14, 0.07), 80);
+          setTimeout(() => this.playTone(783.99, "sine", 0.18, 0.07), 160);
+        },
+        checkpoint() {
+          this.playTone(587.33, "triangle", 0.14, 0.08);
+          setTimeout(() => this.playTone(880, "triangle", 0.24, 0.09), 110);
+        },
+        finish() {
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((n, i) => {
+            setTimeout(() => this.playTone(n, "triangle", 0.35, 0.11), i * 130);
+          });
+        }
+      };
+
+      /* =========================================
+         3. CANVAS & DOM REFERENCES
+      ========================================= */
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+
+      const ui = {
+        time: document.getElementById("hudTime"),
+        pace: document.getElementById("hudPace"),
+        rank: document.getElementById("hudRank"),
+        dist: document.getElementById("hudDist"),
+        progressFill: document.getElementById("progressFill"),
+        staminaFill: document.getElementById("staminaFill"),
+        staminaPct: document.getElementById("staminaPct"),
+        hydrationFill: document.getElementById("hydrationFill"),
+        hydrationPct: document.getElementById("hydrationPct"),
+        muteBtn: document.getElementById("muteBtn"),
+        checkpointBanner: document.getElementById("checkpointBanner"),
+        titleScreen: document.getElementById("titleScreen"),
+        resultsScreen: document.getElementById("resultsScreen"),
+        startBtn: document.getElementById("startBtn"),
+        restartBtn: document.getElementById("restartBtn"),
+        resMedal: document.getElementById("resultMedal"),
+        resTier: document.getElementById("resultTier"),
+        resTime: document.getElementById("resTime"),
+        resRank: document.getElementById("resRank"),
+        resPace: document.getElementById("resPace"),
+        resPB: document.getElementById("resPB"),
+        btnEase: document.getElementById("btnEase"),
+        btnSprint: document.getElementById("btnSprint"),
+        btnJump: document.getElementById("btnJump")
+      };
+
+      let viewW = 1280;
+      let viewH = 720;
+      let groundY = 560;
+
+      function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        viewW = window.innerWidth;
+        viewH = window.innerHeight;
+        canvas.width = Math.floor(viewW * dpr);
+        canvas.height = Math.floor(viewH * dpr);
+        canvas.style.width = viewW + "px";
+        canvas.style.height = viewH + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        groundY = Math.floor(viewH * 0.78);
+      }
+
+      window.addEventListener("resize", resizeCanvas);
+
+      /* =========================================
+         4. INPUT HANDLING
+      ========================================= */
+      const input = {
+        jump: false,
+        sprint: false,
+        ease: false
+      };
+
+      function triggerJump() {
+        if (game.state !== "playing") return;
+        if (player.onGround) {
+          player.vy = -660;
+          player.onGround = false;
+          AudioEngine.jump();
+          spawnDust(player.x, groundY, 7);
+        }
+      }
+
+      window.addEventListener("keydown", (e) => {
+        if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+          e.preventDefault();
+        }
+        if (e.code === "KeyM") {
+          const muted = AudioEngine.toggleMute();
+          ui.muteBtn.textContent = muted ? "🔇" : "🔊";
+          return;
+        }
+        if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
+          if (!e.repeat) {
+            AudioEngine.init();
+            triggerJump();
+          }
+          input.jump = true;
+        }
+        if (e.code === "ArrowRight" || e.code === "ShiftLeft" || e.code === "ShiftRight") {
+          input.sprint = true;
+        }
+        if (e.code === "ArrowLeft" || e.code === "ArrowDown" || e.code === "KeyS") {
+          input.ease = true;
+        }
+      });
+
+      window.addEventListener("keyup", (e) => {
+        if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") input.jump = false;
+        if (e.code === "ArrowRight" || e.code === "ShiftLeft" || e.code === "ShiftRight") input.sprint = false;
+        if (e.code === "ArrowLeft" || e.code === "ArrowDown" || e.code === "KeyS") input.ease = false;
+      });
+
+      // Touch / Pointer binding helper
+      function bindHoldButton(btn, key) {
+        const down = (e) => {
+          e.preventDefault();
+          AudioEngine.init();
+          input[key] = true;
+          btn.classList.add("active");
+          if (key === "jump") triggerJump();
+        };
+        const up = (e) => {
+          e.preventDefault();
+          input[key] = false;
+          btn.classList.remove("active");
+        };
+        btn.addEventListener("pointerdown", down);
+        btn.addEventListener("pointerup", up);
+        btn.addEventListener("pointercancel", up);
+        btn.addEventListener("pointerleave", up);
+      }
+
+      bindHoldButton(ui.btnEase, "ease");
+      bindHoldButton(ui.btnSprint, "sprint");
+      bindHoldButton(ui.btnJump, "jump");
+
+      ui.muteBtn.addEventListener("click", () => {
+        AudioEngine.init();
+        const muted = AudioEngine.toggleMute();
+        ui.muteBtn.textContent = muted ? "🔇" : "🔊";
+      });
+
+      ui.startBtn.addEventListener("click", () => {
+        AudioEngine.init();
+        startRace();
+      });
+
+      ui.restartBtn.addEventListener("click", () => {
+        AudioEngine.init();
+        startRace();
+      });
+
+      /* =========================================
+         5. GAME STATE & ENTITIES
+      ========================================= */
+      const game = {
+        state: "title", // "title" | "playing" | "finished"
+        distanceKm: 0,
+        raceTimeSec: 0,     // Displayed marathon clock (realistic 2h–4h scale)
+        realTimeSec: 0,     // Real-world seconds elapsed
+        scrollX: 0,
+        nextCheckpointIdx: 0,
+        bannerTimer: 0,
+        cheerBoostTimer: 0,
+        hitStunTimer: 0,
+        lastStepPhase: 0,
+        nextObstacleKm: 0.45,
+        nextWaterKm: 4.8,
+        nextGelKm: 2.9,
+        nextCheerKm: 6.2,
+        tapeBroken: false,
+        finishCameraDelay: 0
+      };
+
+      const player = {
+        x: 180,
+        y: 0,
+        vy: 0,
+        onGround: true,
+        stamina: 100,
+        hydration: 100,
+        speedKmPerSec: 0.24,
+        stridePhase: 0,
+        paceLabel: "Steady",
+        rank: 28
+      };
+
+      let obstacles = [];
+      let collectibles = [];
+      let particles = [];
+      let rivals = [];
+      let clouds = [];
+      let spectators = [];
+
+      function initScenery() {
+        clouds = [];
+        for (let i = 0; i < 8; i++) {
+          clouds.push({
+            x: Math.random() * 1600,
+            y: 45 + Math.random() * 130,
+            w: 70 + Math.random() * 90,
+            speed: 0.12 + Math.random() * 0.16
+          });
+        }
+        spectators = [];
+        for (let i = 0; i < 28; i++) {
+          spectators.push({
+            offsetX: i * 95 + Math.random() * 40,
+            shirt: RIVAL_COLORS[Math.floor(Math.random() * RIVAL_COLORS.length)],
+            skin: ["#f5cba7", "#e0ac69", "#8d5524", "#ffdbac"][Math.floor(Math.random() * 4)],
+            waveOffset: Math.random() * Math.PI * 2
+          });
+        }
+        rivals = [];
+        for (let i = 0; i < TOTAL_RUNNERS - 1; i++) {
+          // Distribute rivals along 0..42 km equivalent progress speeds
+          rivals.push({
+            id: i,
+            km: 0.15 + (i / (TOTAL_RUNNERS - 1)) * 1.6,
+            baseSpeed: 0.175 + Math.random() * 0.135,
+            color: RIVAL_COLORS[i % RIVAL_COLORS.length],
+            stridePhase: Math.random() * Math.PI * 2,
+            yOffset: (Math.random() - 0.5) * 14
+          });
+        }
+      }
+
+      function startRace() {
+        game.state = "playing";
+        game.distanceKm = 0;
+        game.raceTimeSec = 0;
+        game.realTimeSec = 0;
+        game.scrollX = 0;
+        game.nextCheckpointIdx = 0;
+        game.bannerTimer = 0;
+        game.cheerBoostTimer = 0;
+        game.hitStunTimer = 0;
+        game.lastStepPhase = 0;
+        game.nextObstacleKm = 0.55;
+        game.nextWaterKm = 4.6;
+        game.nextGelKm = 2.8;
+        game.nextCheerKm = 6.5;
+        game.tapeBroken = false;
+        game.finishCameraDelay = 0;
+
+        player.y = groundY;
+        player.vy = 0;
+        player.onGround = true;
+        player.stamina = 100;
+        player.hydration = 100;
+        player.speedKmPerSec = 0.24;
+        player.stridePhase = 0;
+        player.rank = 28;
+
+        obstacles = [];
+        collectibles = [];
+        particles = [];
+        initScenery();
+
+        ui.titleScreen.classList.add("hidden");
+        ui.resultsScreen.classList.add("hidden");
+        showBanner("ON YOUR MARKS — GO!");
+        AudioEngine.checkpoint();
+      }
+
+      function showBanner(text) {
+        ui.checkpointBanner.textContent = text;
+        ui.checkpointBanner.classList.add("show");
+        game.bannerTimer = 2.6;
+      }
+
+      /* =========================================
+         6. PARTICLE HELPERS
+      ========================================= */
+      function spawnDust(x, y, count) {
+        for (let i = 0; i < count; i++) {
+          particles.push({
+            x,
+            y,
+            vx: -60 - Math.random() * 80,
+            vy: -20 - Math.random() * 70,
+            size: 3 + Math.random() * 4,
+            color: "rgba(226, 232, 240, 0.75)",
+            life: 0.35 + Math.random() * 0.25,
+            maxLife: 0.6,
+            gravity: 160
+          });
+        }
+      }
+
+      function spawnConfetti(x, y, count) {
+        const colors = ["#f59e0b", "#38bdf8", "#22c55e", "#ec4899", "#f43f5e", "#facc15", "#ffffff"];
+        for (let i = 0; i < count; i++) {
+          particles.push({
+            x,
+            y,
+            vx: (Math.random() - 0.5) * 420,
+            vy: -180 - Math.random() * 340,
+            size: 5 + Math.random() * 5,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            life: 1.4 + Math.random() * 1.2,
+            maxLife: 2.6,
+            gravity: 260,
+            isConfetti: true
+          });
+        }
+      }
+
+      function spawnSplash(x, y, color, count) {
+        for (let i = 0; i < count; i++) {
+          particles.push({
+            x,
+            y,
+            vx: (Math.random() - 0.5) * 180,
+            vy: -90 - Math.random() * 160,
+            size: 3 + Math.random() * 4,
+            color,
+            life: 0.45 + Math.random() * 0.25,
+            maxLife: 0.7,
+            gravity: 420
+          });
+        }
+      }
+
+      /* =========================================
+         7. FORMATTING HELPERS
+      ========================================= */
+      function formatClock(totalSeconds) {
+        const s = Math.max(0, Math.floor(totalSeconds));
+        const hrs = Math.floor(s / 3600);
+        const mins = Math.floor((s % 3600) / 60);
+        const secs = s % 60;
+        return [hrs, mins, secs].map((v) => String(v).padStart(2, "0")).join(":");
+      }
+
+      function formatPace(secPerKm) {
+        const clamped = Math.max(150, Math.min(600, Math.round(secPerKm)));
+        const m = Math.floor(clamped / 60);
+        const s = clamped % 60;
+        return `${m}:${String(s).padStart(2, "0")} /km`;
+      }
+
+      /* =========================================
+         8. COLOR INTERPOLATION (TIME OF DAY)
+      ========================================= */
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function lerpRGB(c1, c2, t) {
+        return [
+          Math.round(lerp(c1[0], c2[0], t)),
+          Math.round(lerp(c1[1], c2[1], t)),
+          Math.round(lerp(c1[2], c2[2], t))
+        ];
+      }
+
+      function rgbStr(c) {
+        return `rgb(${c[0]},${c[1]},${c[2]})`;
+      }
+
+      function getSkyColors(progress) {
+        // 0.0 Dawn -> 0.3 Morning -> 0.55 Midday -> 0.85 Golden Sunset -> 1.0 Twilight Finish
+        const stops = [
+          { p: 0.0, top: [30, 58, 138], bot: [251, 146, 60] },
+          { p: 0.25, top: [2, 132, 199], bot: [186, 230, 253] },
+          { p: 0.55, top: [14, 165, 233], bot: [224, 242, 254] },
+          { p: 0.82, top: [124, 58, 237], bot: [251, 146, 60] },
+          { p: 1.0, top: [15, 23, 42], bot: [217, 119, 6] }
+        ];
+        for (let i = 0; i < stops.length - 1; i++) {
+          if (progress >= stops[i].p && progress <= stops[i + 1].p) {
+            const t = (progress - stops[i].p) / (stops[i + 1].p - stops[i].p);
+            return {
+              top: rgbStr(lerpRGB(stops[i].top, stops[i + 1].top, t)),
+              bot: rgbStr(lerpRGB(stops[i].bot, stops[i + 1].bot, t))
+            };
+          }
+        }
+        return { top: rgbStr(stops[0].top), bot: rgbStr(stops[0].bot) };
+      }
+
+      /* =========================================
+         9. GAME UPDATE LOOP
+      ========================================= */
+      function update(dt) {
+        if (game.bannerTimer > 0) {
+          game.bannerTimer -= dt;
+          if (game.bannerTimer <= 0) {
+            ui.checkpointBanner.classList.remove("show");
+          }
+        }
+
+        // Update particles even on finish screen
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          p.vy += p.gravity * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.isConfetti) {
+            p.x += Math.sin(p.life * 8) * 30 * dt;
+          }
+        }
+
+        if (game.state === "finished") {
+          game.finishCameraDelay += dt;
+          if (game.finishCameraDelay < 2.2 && Math.random() < 0.08) {
+            spawnConfetti(viewW * (0.2 + Math.random() * 0.6), viewH * 0.25, 10);
+          }
+          return;
+        }
+
+        if (game.state !== "playing") {
+          // Gentle idle scroll on title screen
+          game.scrollX += 65 * dt;
+          player.stridePhase += 7 * dt;
+          return;
+        }
+
+        game.realTimeSec += dt;
+
+        // Zone modifiers
+        const inHill = game.distanceKm >= 29.5 && game.distanceKm <= 33.5;
+        const inWall = game.distanceKm >= 34.5 && game.distanceKm <= 38.5;
+        const inFinalSprint = game.distanceKm >= 40.0;
+
+        // Timers
+        if (game.cheerBoostTimer > 0) game.cheerBoostTimer -= dt;
+        if (game.hitStunTimer > 0) game.hitStunTimer -= dt;
+
+        // Determine desired pace & stamina drain
+        let targetSpeed = 0.245; // Steady ~4:10–4:30/km feel
+        let staminaDelta = 1.6;  // Slight recovery at steady
+        let paceLabel = "Steady";
+        let paceClass = "pace-steady";
+
+        if (player.stamina <= 0.5) {
+          targetSpeed = 0.12;
+          staminaDelta = 16; // Forced recovery walk
+          paceLabel = "Recovering";
+          paceClass = "pace-walk";
+        } else if (input.sprint) {
+          targetSpeed = 0.36;
+          staminaDelta = -19;
+          paceLabel = "All-Out";
+          paceClass = "pace-allout";
+        } else if (input.ease) {
+          targetSpeed = 0.175;
+          staminaDelta = 12;
+          paceLabel = "Easy";
+          paceClass = "pace-easy";
+        } else if (inFinalSprint) {
+          targetSpeed = 0.275;
+          paceLabel = "Fast";
+          paceClass = "pace-fast";
+        }
+
+        if (inHill) {
+          targetSpeed *= 0.86;
+          staminaDelta -= 4.5;
+        }
+        if (inWall) {
+          staminaDelta -= 3.5;
+        }
+        if (game.cheerBoostTimer > 0) {
+          targetSpeed += 0.085;
+          staminaDelta += 5;
+        }
+        if (game.hitStunTimer > 0) {
+          targetSpeed *= 0.52;
+        }
+
+        // Smooth speed transition
+        player.speedKmPerSec = lerp(player.speedKmPerSec, targetSpeed, Math.min(1, dt * 6));
+
+        // Hydration affects stamina recovery
+        const hydDrain = (input.sprint ? 2.8 : 1.7) * (game.distanceKm > 15 && game.distanceKm < 32 ? 1.2 : 1.0);
+        player.hydration = Math.max(0, Math.min(100, player.hydration - hydDrain * dt));
+        if (player.hydration < 25 && staminaDelta > 0) {
+          staminaDelta *= 0.45;
+        } else if (player.hydration < 10) {
+          staminaDelta -= 2.5;
+        }
+
+        player.stamina = Math.max(0, Math.min(100, player.stamina + staminaDelta * dt));
+
+        // Advance distance & realistic marathon clock
+        const distStep = player.speedKmPerSec * dt;
+        game.distanceKm += distStep;
+
+        // Convert game speed (0.12..0.44 km/s) to realistic pace (sec/km)
+        // 0.245 km/s => ~255 sec/km (4:15 /km)
+        const secPerKm = Math.max(175, Math.min(540, (0.245 / Math.max(0.08, player.speedKmPerSec)) * 255));
+        game.raceTimeSec += distStep * secPerKm;
+
+        // Visual scroll speed
+        const pxSpeed = player.speedKmPerSec * 1450;
+        game.scrollX += pxSpeed * dt;
+
+        // Player X responsive position
+        player.x = Math.min(220, Math.max(85, viewW * 0.18));
+
+        // Physics: jump & gravity
+        if (!player.onGround) {
+          player.vy += 1750 * dt;
+          player.y += player.vy * dt;
+          if (player.y >= groundY) {
+            player.y = groundY;
+            player.vy = 0;
+            player.onGround = true;
+            spawnDust(player.x, groundY, 5);
+          }
+        } else {
+          player.y = groundY;
+        }
+
+        // Stride cycle & footsteps
+        player.stridePhase += (player.speedKmPerSec * 46) * dt;
+        const stepInt = Math.floor(player.stridePhase / Math.PI);
+        if (player.onGround && stepInt !== game.lastStepPhase) {
+          game.lastStepPhase = stepInt;
+          AudioEngine.footstep();
+        }
+
+        // Update Checkpoints
+        if (
+          game.nextCheckpointIdx < CHECKPOINTS.length &&
+          game.distanceKm >= CHECKPOINTS[game.nextCheckpointIdx].km
+        ) {
+          showBanner(CHECKPOINTS[game.nextCheckpointIdx].label);
+          AudioEngine.checkpoint();
+          game.nextCheckpointIdx++;
+        }
+
+        // Update Rivals & Rank
+        let ahead = 0;
+        for (let i = 0; i < rivals.length; i++) {
+          const r = rivals[i];
+          r.km += r.baseSpeed * dt;
+          r.stridePhase += r.baseSpeed * 42 * dt;
+          if (r.km > game.distanceKm) ahead++;
+        }
+        player.rank = ahead + 1;
+
+        // Spawn Obstacles
+        if (game.distanceKm >= game.nextObstacleKm && game.distanceKm < TOTAL_DISTANCE_KM - 0.8) {
+          const types = ["hurdle", "puddle", "cone"];
+          const type = types[Math.floor(Math.random() * types.length)];
+          obstacles.push({
+            x: viewW + 90,
+            type,
+            w: type === "puddle" ? 72 : (type === "hurdle" ? 28 : 26),
+            h: type === "puddle" ? 10 : (type === "hurdle" ? 42 : 34),
+            hit: false
+          });
+          game.nextObstacleKm = game.distanceKm + 0.55 + Math.random() * 0.55;
+        }
+
+        // Spawn Water Stations (~every 5 km)
+        if (game.distanceKm >= game.nextWaterKm && game.distanceKm < TOTAL_DISTANCE_KM - 1.5) {
+          collectibles.push({
+            x: viewW + 120,
+            y: groundY - 46,
+            type: "water",
+            collected: false
+          });
+          game.nextWaterKm += 4.8 + Math.random() * 0.6;
+        }
+
+        // Spawn Energy Gels
+        if (game.distanceKm >= game.nextGelKm && game.distanceKm < TOTAL_DISTANCE_KM - 1.5) {
+          collectibles.push({
+            x: viewW + 120,
+            y: groundY - 62,
+            type: "gel",
+            collected: false
+          });
+          game.nextGelKm += 5.2 + Math.random() * 2.0;
+        }
+
+        // Spawn Crowd Cheer Zones
+        if (game.distanceKm >= game.nextCheerKm && game.distanceKm < TOTAL_DISTANCE_KM - 1.2) {
+          collectibles.push({
+            x: viewW + 120,
+            y: groundY - 88,
+            type: "cheer",
+            collected: false
+          });
+          game.nextCheerKm += 7.5 + Math.random() * 2.2;
+        }
+
+        // Move & check Obstacles
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const o = obstacles[i];
+          o.x -= pxSpeed * dt;
+          if (o.x < -120) {
+            obstacles.splice(i, 1);
+            continue;
+          }
+          if (!o.hit) {
+            const pLeft = player.x - 14;
+            const pRight = player.x + 14;
+            const pBottom = player.y;
+            const oLeft = o.x - o.w * 0.4;
+            const oRight = o.x + o.w * 0.4;
+            const oTop = groundY - o.h;
+
+            if (pRight > oLeft && pLeft < oRight && pBottom > oTop + 6) {
+              o.hit = true;
+              game.hitStunTimer = 0.65;
+              player.stamina = Math.max(0, player.stamina - (o.type === "puddle" ? 6 : 12));
+              AudioEngine.hit();
+              spawnSplash(player.x, player.y - 12, o.type === "puddle" ? "#38bdf8" : "#f97316", 10);
+            }
+          }
+        }
+
+        // Move & check Collectibles
+        for (let i = collectibles.length - 1; i >= 0; i--) {
+          const c = collectibles[i];
+          c.x -= pxSpeed * dt;
+          if (c.x < -160) {
+            collectibles.splice(i, 1);
+            continue;
+          }
+          if (!c.collected) {
+            const dx = Math.abs(player.x - c.x);
+            const dy = Math.abs((player.y - 34) - c.y);
+            if (dx < 36 && dy < 54) {
+              c.collected = true;
+              if (c.type === "water") {
+                player.hydration = Math.min(100, player.hydration + 38);
+                player.stamina = Math.min(100, player.stamina + 8);
+                AudioEngine.water();
+                spawnSplash(c.x, c.y, "#38bdf8", 12);
+              } else if (c.type === "gel") {
+                player.stamina = Math.min(100, player.stamina + 34);
+                AudioEngine.gel();
+                spawnSplash(c.x, c.y, "#22c55e", 12);
+              } else if (c.type === "cheer") {
+                game.cheerBoostTimer = 3.0;
+                player.stamina = Math.min(100, player.stamina + 16);
+                AudioEngine.cheer();
+                spawnConfetti(player.x, player.y - 70, 22);
+                showBanner("CROWD BOOST!");
+              }
+            }
+          }
+        }
+
+        // Check Finish Line
+        if (game.distanceKm >= TOTAL_DISTANCE_KM) {
+          game.distanceKm = TOTAL_DISTANCE_KM;
+          game.state = "finished";
+          game.tapeBroken = true;
+          AudioEngine.finish();
+          spawnConfetti(player.x + 20, player.y - 60, 75);
+          showResults();
+        }
+
+        // Update HUD DOM
+        ui.time.textContent = formatClock(game.raceTimeSec);
+        ui.pace.textContent = formatPace(secPerKm);
+        ui.pace.className = "stat-value " + paceClass;
+        ui.rank.textContent = `${player.rank}/${TOTAL_RUNNERS}`;
+        ui.dist.textContent = `${game.distanceKm.toFixed(2)} km`;
+        ui.progressFill.style.width = `${Math.min(100, (game.distanceKm / TOTAL_DISTANCE_KM) * 100)}%`;
+
+        const sPct = Math.round(player.stamina);
+        const hPct = Math.round(player.hydration);
+        ui.staminaFill.style.width = sPct + "%";
+        ui.staminaPct.textContent = sPct + "%";
+        ui.staminaFill.style.background = sPct < 25 ? "#ef4444" : "linear-gradient(90deg, #f59e0b, #22c55e)";
+
+        ui.hydrationFill.style.width = hPct + "%";
+        ui.hydrationPct.textContent = hPct + "%";
+        ui.hydrationFill.style.background = hPct < 25 ? "#ef4444" : "linear-gradient(90deg, #0284c7, #38bdf8)";
+      }
+
+      function showResults() {
+        const finalSec = Math.floor(game.raceTimeSec);
+        let prevPB = parseInt(localStorage.getItem(PB_STORAGE_KEY) || "0", 10);
+        if (!prevPB || finalSec < prevPB) {
+          prevPB = finalSec;
+          localStorage.setItem(PB_STORAGE_KEY, String(prevPB));
+        }
+
+        const avgPace = finalSec / TOTAL_DISTANCE_KM;
+        let medal = "🏅", tier = "Official Finisher", color = "#38bdf8";
+        if (finalSec <= 2 * 3600 + 55 * 60) {
+          medal = "🥇"; tier = "Gold Medalist"; color = "#fbbf24";
+        } else if (finalSec <= 3 * 3600 + 25 * 60) {
+          medal = "🥈"; tier = "Silver Medalist"; color = "#e2e8f0";
+        } else if (finalSec <= 3 * 3600 + 55 * 60) {
+          medal = "🥉"; tier = "Bronze Medalist"; color = "#fb923c";
+        }
+
+        ui.resMedal.textContent = medal;
+        ui.resTier.textContent = tier;
+        ui.resTier.style.color = color;
+        ui.resTime.textContent = formatClock(finalSec);
+        ui.resRank.textContent = `${player.rank} / ${TOTAL_RUNNERS}`;
+        ui.resPace.textContent = formatPace(avgPace);
+        ui.resPB.textContent = formatClock(prevPB);
+
+        setTimeout(() => {
+          ui.resultsScreen.classList.remove("hidden");
+        }, 750);
+      }
+
+      /* =========================================
+         10. RENDERING
+      ========================================= */
+      function drawRunner(x, y, phase, color, isPlayer, onGround) {
+        const lean = isPlayer && input.sprint && player.stamina > 1 ? 0.22 : 0.1;
+        const swing = onGround ? Math.sin(phase) : 0.85;
+        const bob = onGround ? Math.abs(Math.sin(phase)) * 4 : 0;
+
+        ctx.save();
+        ctx.translate(x, y - bob);
+
+        // Ground shadow
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        ctx.beginPath();
+        ctx.ellipse(0, bob + 2, 16, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.rotate(lean);
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+
+        // Back leg
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(0, -26);
+        ctx.lineTo(-swing * 16, -12);
+        ctx.lineTo(-swing * 22 - 4, -2);
+        ctx.stroke();
+
+        // Back arm
+        ctx.strokeStyle = "#f5cba7";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(0, -44);
+        ctx.lineTo(swing * 14, -32);
+        ctx.stroke();
+
+        // Torso / Singlet
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(-8, -48, 16, 24, 5);
+        ctx.fill();
+
+        // Race bib on player
+        if (isPlayer) {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(-5, -40, 10, 8);
+          ctx.fillStyle = "#0f172a";
+          ctx.fillRect(-3, -37, 6, 2);
+        }
+
+        // Front leg
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(0, -26);
+        ctx.lineTo(swing * 16, -12);
+        ctx.lineTo(swing * 22 + 2, -2);
+        ctx.stroke();
+
+        // Front arm
+        ctx.strokeStyle = "#f5cba7";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(0, -44);
+        ctx.lineTo(-swing * 14, -32);
+        ctx.stroke();
+
+        // Head
+        ctx.fillStyle = "#f5cba7";
+        ctx.beginPath();
+        ctx.arc(2, -58, 9, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Headband for player
+        if (isPlayer) {
+          ctx.fillStyle = "#f59e0b";
+          ctx.fillRect(-7, -64, 18, 4);
+        }
+
+        ctx.restore();
+      }
+
+      function render() {
+        const progress = Math.min(1, game.distanceKm / TOTAL_DISTANCE_KM);
+        const sky = getSkyColors(progress);
+
+        // 1. Sky Gradient
+        const grad = ctx.createLinearGradient(0, 0, 0, groundY);
+        grad.addColorStop(0, sky.top);
+        grad.addColorStop(1, sky.bot);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        // Sun / Arc
+        const sunX = viewW * (0.15 + progress * 0.7);
+        const sunY = groundY * (0.62 - Math.sin(progress * Math.PI) * 0.42);
+        ctx.fillStyle = "rgba(254, 240, 138, 0.25)";
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 54, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fef08a";
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 32, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 2. Clouds
+        ctx.fillStyle = "rgba(255,255,255,0.45)";
+        for (const c of clouds) {
+          const cx = ((c.x - game.scrollX * c.speed) % (viewW + 240) + (viewW + 240)) % (viewW + 240) - 120;
+          ctx.beginPath();
+          ctx.roundRect(cx, c.y, c.w, 22, 12);
+          ctx.fill();
+        }
+
+        // 3. Parallax Skyline (City -> Park -> Stadium vibe)
+        ctx.fillStyle = "rgba(15, 23, 42, 0.35)";
+        const bCount = Math.ceil(viewW / 90) + 2;
+        for (let i = 0; i < bCount; i++) {
+          const bx = i * 90 - (game.scrollX * 0.16) % 90;
+          const idx = Math.floor((game.scrollX * 0.16) / 90) + i;
+          const bh = 65 + Math.abs(Math.sin(idx * 1.7)) * 110;
+          ctx.fillRect(bx, groundY - 40 - bh, 82, bh + 40);
+        }
+
+        // 4. Midground Trees
+        for (let i = 0; i < Math.ceil(viewW / 180) + 2; i++) {
+          const tx = i * 180 - (game.scrollX * 0.38) % 180;
+          ctx.fillStyle = "#3f2d21";
+          ctx.fillRect(tx + 18, groundY - 62, 8, 30);
+          ctx.fillStyle = progress > 0.7 ? "#b45309" : "#15803d";
+          ctx.beginPath();
+          ctx.arc(tx + 22, groundY - 72, 26, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 5. Spectators behind guardrail
+        for (const s of spectators) {
+          const sx = ((s.offsetX - game.scrollX * 0.72) % (viewW + 180) + (viewW + 180)) % (viewW + 180) - 40;
+          const wave = Math.sin(game.realTimeSec * 6 + s.waveOffset) * 5;
+          ctx.fillStyle = s.shirt;
+          ctx.fillRect(sx - 6, groundY - 38, 12, 20);
+          ctx.fillStyle = s.skin;
+          ctx.beginPath();
+          ctx.arc(sx, groundY - 45, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = s.skin;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(sx + 5, groundY - 34);
+          ctx.lineTo(sx + 10, groundY - 44 + wave);
+          ctx.stroke();
+        }
+
+        // Guardrail
+        ctx.fillStyle = "rgba(226, 232, 240, 0.75)";
+        ctx.fillRect(0, groundY - 22, viewW, 4);
+
+        // 6. Road Surface
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(0, groundY - 12, viewW, viewH - groundY + 12);
+
+        // Curb
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillRect(0, groundY - 12, viewW, 5);
+
+        // Road Lane Dashes
+        ctx.fillStyle = "#facc15";
+        const dashSpacing = 110;
+        const dashOffset = game.scrollX % dashSpacing;
+        for (let x = -dashSpacing; x < viewW + dashSpacing; x += dashSpacing) {
+          ctx.fillRect(x - dashOffset, groundY + 26, 52, 6);
+        }
+
+        // Finish Line Arch & Tape when near 42.195 km
+        const distToFinish = TOTAL_DISTANCE_KM - game.distanceKm;
+        if (distToFinish < 0.85) {
+          const fx = player.x + distToFinish * 1450;
+          ctx.fillStyle = "#e2e8f0";
+          ctx.fillRect(fx - 6, groundY - 170, 12, 165);
+          ctx.fillStyle = "#ef4444";
+          ctx.fillRect(fx - 46, groundY - 176, 92, 28);
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold 14px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("FINISH", fx, groundY - 157);
+          if (!game.tapeBroken) {
+            ctx.fillStyle = "#fb7185";
+            ctx.fillRect(fx - 2, groundY - 46, 5, 42);
+          }
+        }
+
+        // 7. Collectibles (Water, Gel, Cheer)
+        for (const c of collectibles) {
+          if (c.collected) continue;
+          if (c.type === "water") {
+            // Water table silhouette
+            ctx.fillStyle = "#0284c7";
+            ctx.fillRect(c.x - 24, groundY - 26, 48, 22);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(c.x - 8, c.y - 10, 16, 20);
+            ctx.fillStyle = "#38bdf8";
+            ctx.fillRect(c.x - 6, c.y - 4, 12, 12);
+          } else if (c.type === "gel") {
+            ctx.fillStyle = "#22c55e";
+            ctx.beginPath();
+            ctx.roundRect(c.x - 10, c.y - 14, 20, 28, 6);
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 12px system-ui";
+            ctx.textAlign = "center";
+            ctx.fillText("⚡", c.x, c.y + 5);
+          } else if (c.type === "cheer") {
+            ctx.fillStyle = "rgba(236, 72, 153, 0.9)";
+            ctx.beginPath();
+            ctx.roundRect(c.x - 28, c.y - 16, 56, 26, 12);
+            ctx.fill();
+            ctx.fillStyle = "#fff";
+            ctx.font = "bold 11px system-ui";
+            ctx.textAlign = "center";
+            ctx.fillText("CHEER!", c.x, c.y + 1);
+          }
+        }
+
+        // 8. Obstacles
+        for (const o of obstacles) {
+          if (o.type === "hurdle") {
+            ctx.fillStyle = "#f8fafc";
+            ctx.fillRect(o.x - 4, groundY - o.h, 8, o.h);
+            ctx.fillStyle = "#ef4444";
+            ctx.fillRect(o.x - 14, groundY - o.h, 28, 10);
+          } else if (o.type === "puddle") {
+            ctx.fillStyle = "rgba(56, 189, 248, 0.72)";
+            ctx.beginPath();
+            ctx.ellipse(o.x, groundY - 2, o.w * 0.5, 8, 0, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = "#f97316";
+            ctx.beginPath();
+            ctx.moveTo(o.x, groundY - o.h);
+            ctx.lineTo(o.x - 14, groundY);
+            ctx.lineTo(o.x + 14, groundY);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(o.x - 7, groundY - 16, 14, 5);
+          }
+        }
+
+        // 9. Rival Runners
+        for (const r of rivals) {
+          const rx = player.x + (r.km - game.distanceKm) * 1450;
+          if (rx > -60 && rx < viewW + 60) {
+            drawRunner(rx, groundY + r.yOffset, r.stridePhase, r.color, false, true);
+          }
+        }
+
+        // 10. Player Runner
+        drawRunner(player.x, player.y, player.stridePhase, "#38bdf8", true, player.onGround);
+
+        // 11. Particles
+        for (const p of particles) {
+          const alpha = Math.max(0, p.life / p.maxLife);
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x, p.y, p.size, p.size);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      /* =========================================
+         11. MAIN LOOP
+      ========================================= */
+      let lastTs = 0;
+      function loop(ts) {
+        if (!lastTs) lastTs = ts;
+        const dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      window.onload = () => {
+        resizeCanvas();
+        initScenery();
+        player.y = groundY;
+        requestAnimationFrame(loop);
+      };
+    })();
+  </script>
+</body>
+</html>
